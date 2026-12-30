@@ -1,0 +1,250 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shinobi Sync</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2e2c2;color:#171714;font-family:Arial,sans-serif}
+main{max-width:480px;margin:auto;padding:20px;text-align:center}
+h1{font-size:38px;font-style:italic;margin:15px 0}
+h1 span{color:#b52019}
+h2{font-size:16px;letter-spacing:2px}
+button,input,select{font:inherit}
+button{border:0;border-radius:8px;padding:12px;background:#171714;color:white;cursor:pointer;min-height:44px}
+button:disabled{opacity:.35}
+input,select{width:100%;padding:12px;border:1px solid #b58c3e;border-radius:8px;background:#fff8e9}
+.panel{padding:16px;margin:14px 0;border:1px solid #b58c3e;border-radius:12px;background:#ffffff30}
+.row{display:flex;align-items:center;justify-content:center;gap:12px}
+.col{flex:1;min-width:0}
+.name{background:#dfc397;padding:14px;border:2px solid #b58c3e;font-weight:bold;border-radius:6px;overflow-wrap:anywhere}
+.chakra{display:grid;place-items:center;width:78px;height:78px;border:4px solid #2196d3;border-radius:50%;box-shadow:0 0 16px #2196d388;font-size:36px;font-weight:bold;color:#12628e;margin:12px auto}
+.missions{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.mission{background:#e5cda3;border:1px solid #b58c3e;border-radius:8px;padding:10px 3px}
+.value{font-size:25px;font-weight:bold;margin:8px 0}
+.score{font-size:52px;font-weight:bold;color:#b52019}
+.scroll{background:#d6b77e;color:#503b23;border:3px solid #987341;width:100%;transition:height .3s;height:48px}
+.scroll.open{height:110px;background:#ecd5a8;color:#b52019;font-size:32px}
+.red{background:#b52019}
+.gold{background:#b58c3e;color:#171714}
+.wide{width:100%;margin-top:10px}
+small{color:#75674e}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>SHINOBI <span>SYNC</span></h1>
+<small>v0.1 · Local prototype</small>
+
+<section id="setup" class="panel">
+<h2>NUOVA PARTITA</h2>
+<input id="player1" placeholder="Il tuo nickname">
+<br><br>
+<input id="player2" placeholder="Nickname avversario">
+<br><br>
+<select id="initialEdge">
+<option value="0">Edge iniziale: tu</option>
+<option value="1">Edge iniziale: avversario</option>
+</select>
+<button class="wide red" onclick="start()">Inizia partita</button>
+</section>
+
+<section id="game" hidden>
+<div class="row">
+<div class="col name" id="name1"></div>
+<div class="col name" id="name2"></div>
+</div>
+
+<button id="edgeButton" class="wide gold" onclick="transferEdge()"></button>
+
+<h2 id="roundTitle"></h2>
+
+<div class="panel">
+<h2>MISSION VALUE</h2>
+<div id="missions" class="missions"></div>
+<button id="reveal" class="wide" onclick="revealMission()">Imposta valore missione</button>
+</div>
+
+<div class="panel">
+<div class="row">
+<div class="col">
+<h2>CHAKRA POOL</h2>
+<div class="chakra" id="chakra1">5</div>
+<div class="row">
+<button onclick="changeChakra(0,-1)">−</button>
+<button onclick="changeChakra(0,1)">+</button>
+</div>
+</div>
+<div class="col">
+<h2>EFFECT MEMORY</h2>
+<button id="scroll" class="scroll" onclick="toggleScroll()">Pergamena</button>
+</div>
+</div>
+<p>Chakra avversario: <b id="chakra2">5</b></p>
+<div class="row">
+<button onclick="changeChakra(1,-1)">−</button>
+<button onclick="changeChakra(1,1)">+</button>
+</div>
+</div>
+
+<div class="panel">
+<div class="row">
+<div class="col">
+<h2>YOUR POINT</h2>
+<div class="score" id="score1">0</div>
+</div>
+<div class="col">
+<h2>OPPONENT POINT</h2>
+<div class="score" id="score2">0</div>
+</div>
+</div>
+</div>
+
+<div class="panel">
+<h2>RISULTATI DEL ROUND</h2>
+<div id="results"></div>
+<button id="next" class="wide red" onclick="nextRound()">Prossimo round</button>
+</div>
+</section>
+
+<section id="finish" class="panel" hidden>
+<h2>VICTORY</h2>
+<h1 id="winner"></h1>
+<div class="score" id="finalScore"></div>
+<p id="reason"></p>
+<button class="wide red" onclick="location.reload()">Nuova partita</button>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+let names=[],round=1,chakra=[5,5],scores=[0,0];
+let values=[null,null,null,null];
+let results=[null,null,null,null];
+let edge=0,memory=false;
+
+function start(){
+ names=[
+  $('player1').value.trim()||'Giocatore 1',
+  $('player2').value.trim()||'Giocatore 2'
+ ];
+ edge=Number($('initialEdge').value);
+ $('name1').textContent=names[0];
+ $('name2').textContent=names[1];
+ $('setup').hidden=true;
+ $('game').hidden=false;
+ render();
+}
+
+function revealMission(){
+ const answer=prompt('Valore missione '+round);
+ if(answer===null||answer.trim()==='')return;
+ const n=Number(answer);
+ if(!Number.isSafeInteger(n)||n<0){
+  alert('Inserisci un numero intero valido.');
+  return;
+ }
+ if(confirm('Confermi '+n+' punti? Il valore sarà bloccato.')){
+  values[round-1]=n;
+  render();
+ }
+}
+
+function changeChakra(p,n){
+ chakra[p]=Math.max(0,chakra[p]+n);
+ render();
+}
+
+function transferEdge(){
+ edge=1-edge;
+ render();
+}
+
+function toggleScroll(){
+ memory=!memory;
+ render();
+}
+
+function assign(i,p){
+ results[i]=p;
+ render();
+}
+
+function nextRound(){
+ if(values[round-1]===null)return;
+ if(results.slice(0,round).some(v=>v===null)){
+  alert('Assegna il risultato di tutte le missioni attive.');
+  return;
+ }
+ if(!confirm(round===4?'Terminare la partita?':'Confermare i risultati del round?'))return;
+ for(let i=0;i<round;i++){
+  if(results[i]===0||results[i]===1){
+   scores[results[i]]+=values[i];
+  }
+ }
+ if(round===4){
+  endGame();
+  return;
+ }
+ round++;
+ results=[null,null,null,null];
+ render();
+}
+
+function endGame(){
+ const tie=scores[0]===scores[1];
+ const w=tie?edge:(scores[0]>scores[1]?0:1);
+ $('game').hidden=true;
+ $('finish').hidden=false;
+ $('winner').textContent=names[w];
+ $('finalScore').textContent=scores.join(' — ');
+ $('reason').textContent=tie?
+ 'Vittoria per Edge Token':
+ 'Vittoria per maggior numero di punti';
+}
+
+function render(){
+ $('roundTitle').textContent='ROUND '+round+' / 4';
+ $('chakra1').textContent=chakra[0];
+ $('chakra2').textContent=chakra[1];
+ $('edgeButton').textContent='◆ EDGE: '+names[edge];
+ $('scroll').classList.toggle('open',memory);
+ $('scroll').textContent=memory?'!':'Pergamena';
+ $('score1').textContent=scores[0];
+ $('score2').textContent=scores[1];
+
+ $('missions').innerHTML=values.map((v,i)=>
+ '<div class="mission">M'+(i+1)+
+ '<div class="value">'+(v===null?'?':v)+'</div>PT</div>'
+ ).join('');
+
+ $('reveal').hidden=values[round-1]!==null;
+ $('results').innerHTML='';
+ if(values[round-1]!==null){
+  for(let i=0;i<round;i++){
+   const box=document.createElement('div');
+   box.className='panel';
+   const label=document.createElement('p');
+   label.textContent='Missione '+(i+1)+' · '+values[i]+' PT';
+   box.appendChild(label);
+   [names[0],names[1],'Nessuno'].forEach((name,p)=>{
+    const b=document.createElement('button');
+    b.textContent=name;
+    b.style.margin='3px';
+    if(results[i]===p)b.className='red';
+    b.onclick=()=>assign(i,p);
+    box.appendChild(b);
+   });
+   $('results').appendChild(box);
+  }
+ }
+ $('next').disabled=values[round-1]===null||
+ results.slice(0,round).some(v=>v===null);
+ $('next').textContent=round===4?'Fine partita':'Prossimo round';
+}
+</script>
+</body>
+</html>
